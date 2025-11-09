@@ -1,0 +1,898 @@
+📊 RESUMEN EJECUTIVO - VoiceFlow CRM
+🎯 PROPÓSITO DEL SISTEMA
+VoiceFlow CRM es una plataforma de gestión de relaciones con clientes que se actualiza automáticamente usando inteligencia artificial. A diferencia de CRMs tradicionales donde debes ingresar datos manualmente, este sistema escucha tus comunicaciones diarias (WhatsApp, Gmail, reuniones de Meet) y extrae información relevante automáticamente para poblar el CRM sin intervención humana.​
+
+🖥️ COMPONENTES DE LA INTERFAZ WEB Y SU FUNCIÓN
+1. DASHBOARD (Página Principal)
+Para qué sirve:
+Es elcentro de comando visual donde ves el estado general de tu negocio en un solo vistazo.
+
+Qué muestra:
+
+Active Deals: Cuántos negocios tienes activos (en tu caso: 7 deals)
+
+Total Pipeline: Valor total de oportunidades ($595k)
+
+Tasks Due Today: Tareas pendientes para hoy
+
+Win Rate: Porcentaje de deals que cierras exitosamente (13%)
+
+Recent Interactions: Últimas 10 comunicaciones con clientes (emails, llamadas, WhatsApp, reuniones)
+
+Deals by Stage: Gráfica de embudo mostrando cuántos deals hay en cada etapa (Lead → Qualified → Demo → Proposal → Negotiation → Closed)
+
+Action Items: Lista priorizada de tareas urgentes
+
+Pipeline Trend: Evolución del valor total de tu pipeline en los últimos 30 días
+
+Cómo se alimenta:
+
+Analytics-service ejecuta queries en BigQuery cada hora para calcular métricas agregadas
+
+Backend consulta estas métricas y las envía al frontend
+
+Firestore mantiene sincronización en tiempo real: cuando llega un nuevo email o WhatsApp, el dashboard se actualiza automáticamente en segundos sin que tengas que refrescar la página.​
+
+2. CONTACTS (Gestión de Contactos)
+Para qué sirve:
+Base de datos centralizada de todas las personas con las que te comunicas
+
+Qué muestra:
+
+Lista de 15 contactos con foto de perfil (iniciales), nombre, empresa, email, teléfono
+
+Número de deals activos con cada contacto
+
+Número total de interacciones registradas
+
+Valor total del pipeline asociado a ese contacto
+
+Última interacción registrada (ej: "Discussed pricing and implementation timeline")
+
+Botones rápidos para email y llamada
+
+Cómo se alimenta:
+
+gmail-processor detecta email nuevo → extrae remitente
+
+AI Service analiza el contenido y determina si es un contacto nuevo o existente
+
+Si el remitente no existe en BigQuery, bigquery-mcp crea nuevo registro en tabla contacts
+
+Si ya existe, actualiza last_interaction_date y sentiment
+
+Lo mismo ocurre con whatsapp-service (extrae número de teléfono) y meet-processor (extrae participantes de reuniones)
+
+Dato clave: Nunca agregas contactos manualmente. Se crean automáticamente la primera vez que recibes un email, WhatsApp o tienes una reunión con alguien nuevo.​
+
+3. DEALS (Pipeline de Ventas)
+Para qué sirve:
+Visualización del embudo de ventas donde puedes ver el progreso de cada oportunidad de negocio
+
+Qué muestra:
+
+Columnas por etapa del deal: Lead → Qualified → Demo → Proposal → Negotiation → Closed Won
+
+En tu caso:
+
+Qualified: 2 deals ($205k)
+
+Demo: 2 deals ($130k)
+
+Proposal: 2 deals ($135k)
+
+Negotiation: 1 deal ($125k)
+
+Closed Won: 1 deal ($70k)
+
+Total pipeline: $665k
+
+Average probability: 55%
+
+Cómo se alimenta:
+Cuando recibes un mensaje por WhatsApp como:"Hablé con Juan del Ministerio, están interesados en 500 usuarios, presupuesto $120k"
+
+whatsapp-service captura el mensaje
+
+AI Service analiza con Gemini Pro y extrae:
+
+Contact: Juan
+
+Company: Ministerio
+
+Deal Value: $120,000
+
+Stage: Lead (porque acaban de expresar interés)
+
+bigquery-mcp inserta nuevo registro en tabla deals:
+
+text
+deal_id: deal_ministerio_001
+contact_id: (vinculado a Juan)
+value: 120000
+stage: lead
+probability: 30% (default para leads nuevos)
+El deal aparece automáticamente en la columna "Lead" del pipeline
+
+Movimiento de stages:
+
+Si más tarde recibes email de Juan: "Nos interesa, agendemos demo"
+
+AI Service detecta cambio de intención → actualiza stage de "lead" a "demo"
+
+El deal se mueve visualmente a la siguiente columna.​
+
+4. TASKS (Gestión de Tareas)
+Para qué sirve:
+Lista de cosas por hacer, organizadas por prioridad y fecha de vencimiento
+
+Qué muestra:
+
+9 tareas overdue (vencidas)
+
+Clasificación por prioridad: High, Medium, Low
+
+Fecha de vencimiento
+
+A quién está asignada (You, Team, Legal)
+
+Vinculación a deal o contacto específico
+
+Ejemplos de tareas:
+
+"Follow up with María about contract terms" (High, vencida)
+
+"Send proposal to Carlos" (High, vencida)
+
+"Schedule demo with Ana" (Medium)
+
+Cómo se crean automáticamente:
+CuandoAI Service procesa una reunión de Meet transcrita y detecta:
+"María dijo: 'Necesito que me envíes el caso de estudio antes del viernes'"
+
+AI Service identifica un action item
+
+Extrae: descripción ("Enviar caso de estudio"), assignee (tú), deadline (viernes)
+
+bigquery-mcp inserta en tabla tasks:
+
+text
+task_id: task_001
+description: "Enviar caso de estudio a María"
+assignee: diego@startup.com
+due_date: 2025-11-15
+status: pending
+La tarea aparece en tu lista con prioridad alta porque la deadline está cerca
+
+Tareas también se crean proactivamente:
+
+Analytics-service detecta deal sin contacto por 14 días
+
+Genera tarea automática: "Follow-up con Cliente X - Riesgo de pérdida".​
+
+5. INTERACTIONS (Historial de Comunicaciones)
+Para qué sirve:
+Registro cronológico de todas las conversaciones con clientes, organizado por fecha y canal
+
+Qué muestra:
+
+10 interacciones totales en tu caso
+
+Por canal: 3 emails, 3 calls, 2 WhatsApp, 2 meetings
+
+Por sentiment: 6 positivas 😊, 3 neutrales 😐, 1 negativa 😟
+
+Cada interacción muestra:
+
+Fecha y hora exacta
+
+Canal (email/call/whatsapp/meeting)
+
+Contacto involucrado
+
+Empresa
+
+Resumen generado por AI
+
+Sentiment emoji
+
+Ejemplo real de tu data:
+
+text
+viernes, marzo 07, 2025 - 14:00
+call | Diego López | Banco Continental | Positive
+"Contract negotiation - very interested" 😊
+Cómo se registra automáticamente:
+
+Caso email:
+
+gmail-processor detecta email enviado o recibido
+
+gmail-mcp extrae contenido limpio
+
+AI Service analiza con Gemini:
+
+Genera resumen de 1 línea: "Discussed pricing and implementation timeline"
+
+Detecta sentiment: "Positive" (porque usa palabras como "interested", "excited")
+
+bigquery-mcp inserta en tabla interactions con transcript completo almacenado
+
+Aparece en tu historial
+
+Caso WhatsApp audio:
+
+whatsapp-service recibe voice note de 90 segundos
+
+Descarga audio → guarda en Bucket
+
+AI Service usa Speech-to-Text → obtiene transcript
+
+Gemini analiza transcript → extrae resumen + sentiment
+
+Se registra como interaction tipo "whatsapp" con el audio adjunto disponible para reproducir
+
+Caso reunión:
+
+meet-processor detecta grabación nueva en Drive
+
+meet-mcp transcribe video completo con Speech-to-Text (con speaker diarization para saber quién habló)
+
+AI Service analiza transcript:
+
+Resumen: "Product demo - impressed with features"
+
+Sentiment: Positive (detectó frases como "me gusta", "impresionante")
+
+Key quotes: Lista frases importantes
+
+Decisions made: "Acordaron siguiente demo técnica"
+
+Se registra como interaction tipo "meeting" con link al video original.​
+
+6. COMMAND CENTER (Centro de Comandos AI)
+Para qué sirve:
+Interfaz conversacional donde controlas el CRM usandolenguaje natural en lugar de clicks y formularios.
+
+Qué puedes hacer:
+Los ejemplos que muestras
+
+"Envía un correo a María sobre la demo del viernes"
+
+"Muestra todos los deals mayores a $50k"
+
+"Crea una tarea para llamar a Juan mañana"
+
+"¿Cuál es mi pipeline este mes?"
+
+"Actualiza el deal de TechCorp a negotiation"
+
+"Agenda reunión con Carlos para el lunes 10am"
+
+Cómo funciona el flujo:
+
+Ejemplo: Usuario escribe "Muestra todos los deals mayores a $50k"
+
+Frontend envía texto al backend vía API REST
+
+Backend reenvía a AI Service con prompt:
+
+text
+User command: "Muestra todos los deals mayores a $50k"
+Task: Convert to database query
+AI Service usa Gemini Pro para interpretar:
+
+Intent: QUERY_DEALS
+
+Filter: value > 50000
+
+Action: Buscar en BigQuery
+
+AI Service invoca bigquery-mcp con SQL:
+
+sql
+SELECT deal_name, company, value, stage
+FROM crm_data.deals
+WHERE value > 50000
+ORDER BY value DESC
+bigquery-mcp ejecuta query → retorna 5 deals
+
+Backend formatea respuesta y envía a frontend
+
+Frontend muestra resultados en formato visual (tabla o lista)
+
+Ejemplo: Usuario escribe "Envía un correo a María sobre la demo del viernes"
+
+Frontend → Backend → AI Service
+
+AI Service interpreta:
+
+Intent: SEND_EMAIL
+
+Recipient: María (busca en contacts → encuentra maria@techcorp.com)
+
+Context: demo del viernes
+
+AI Service usa Gemini para generar borrador de email:
+
+text
+Asunto: Demo del viernes
+
+Hola María,
+
+Te confirmo nuestra demo agendada para este viernes.
+¿Te viene bien a las 3pm?
+
+Saludos,
+Diego
+AI Service invoca gmail-mcp con el borrador
+
+gmail-mcp usa Gmail API para enviar el email
+
+bigquery-mcp registra la interacción (tipo: outbound_email)
+
+Backend responde al usuario: "✅ Email enviado a maría@techcorp.com"
+
+Ejemplo con voz:
+
+Presionas icono de micrófono 🎤
+
+Frontend captura audio del navegador
+
+Envía audio a backend
+
+Backend usa Speech-to-Text → convierte a texto
+
+Sigue el mismo flujo que si lo hubieras escrito
+
+Ventaja clave: No necesitas aprender a usar el CRM. Solo hablas naturalmente como le pedirías algo a un asistente humano.​
+
+7. SETTINGS (Configuración de Canales)
+Para qué sirve:
+Página donde conectas tus cuentas externas (Gmail, WhatsApp, Google Meet) para que el sistema pueda acceder a tus comunicaciones y procesarlas automáticamente
+
+Qué muestra:
+
+Gmail:
+
+Status: ✅ Connected
+
+Email vinculado: diego@startup.com
+
+Last sync: 2 minutes ago
+
+Toggle: Auto-process emails (ON)
+
+Frecuencia: Every 5 minutes
+
+Botones: Configure / Disconnect
+
+WhatsApp Business:
+
+Status: ⚠️ Not Connected
+
+Mensaje: "Connect your WhatsApp Business account to process voice notes and messages automatically"
+
+Requirements: WhatsApp Business API access, Phone number verified
+
+Botón: Setup WhatsApp
+
+Google Meet:
+
+Status: ✅ Connected
+
+Recording to: Google Drive
+
+Last meeting: 3 hours ago
+
+Toggles: Auto-transcribe (ON), Auto-extract action items (ON)
+
+Botones: Configure / Disconnect
+
+Cómo funciona la conexión:
+
+Caso Gmail:
+
+Usuario hace click en "Configure" → redirige a Google OAuth
+
+Usuario autoriza permisos: "Allow access to Gmail"
+
+Google retorna token de acceso
+
+Backend guarda el token en Secret Manager (encriptado)
+
+Backend registra Gmail Push Notifications con Gmail API:
+
+"Envíame notificación cada vez que llegue email nuevo"
+
+Gmail envía webhooks a Pub/Sub topic "gmail-events"
+
+gmail-processor ahora puede activarse automáticamente
+
+Cada 5 minutos (frecuencia configurada), también hace polling por si las push notifications fallan
+
+Caso WhatsApp:
+
+Usuario necesita cuenta de WhatsApp Business API (no es gratis, requiere Twilio)
+
+En Settings, ingresa:
+
+Número de teléfono de WhatsApp Business
+
+API Key de Twilio
+
+Backend hace test de conexión
+
+Configura webhook de Twilio apuntando a whatsapp-service
+
+Ahora cada mensaje/audio que llegue a ese número activa el webhook
+
+Caso Google Meet:
+
+Similar a Gmail (OAuth con Google)
+
+Autoriza acceso a:
+
+Google Drive (para leer grabaciones)
+
+Google Calendar (para agendar reuniones)
+
+Configura auto-save recordings en Drive
+
+Cada vez que termina reunión y se guarda grabación:
+
+Drive trigger → meet-processor se activa
+
+Descarga video → transcribe → procesa
+
+Sección "How integrations work":
+
+Step 1: Connect - OAuth 2.0 seguro
+
+Step 2: Auto-Process - AI analiza automáticamente
+
+Step 3: Update CRM - Datos se guardan sin intervención.​
+
+🔄 FLUJO COMPLETO DE DATOS: DE COMUNICACIÓN A DASHBOARD
+Escenario Real: Recibes email de cliente nuevo
+10:00 AM - Email llega a tu Gmail
+
+text
+From: juan.perez@ministerio.gob.pe
+Subject: Consulta sobre plataforma CRM
+Body: "Hola Diego, soy Juan Pérez del Ministerio de Salud. 
+       Estamos buscando un CRM para 500 usuarios. 
+       Nuestro presupuesto es de $120,000.
+       ¿Podemos agendar una llamada?"
+10:00:15 AM - Gmail Push Notification
+
+Gmail detecta email nuevo
+
+Envía webhook a Google Cloud Pub/Sub topic "gmail-events"
+
+10:00:17 AM - gmail-processor se activa
+
+Recibe notificación de Pub/Sub
+
+Usa Gmail API con tu OAuth token guardado
+
+Descarga email completo (headers, body, attachments)
+
+Extrae: from, to, subject, body
+
+Publica a Pub/Sub "gmail-mcp-queue"
+
+10:00:20 AM - gmail-mcp procesa
+
+Recibe mensaje de gmail-processor
+
+Limpia HTML del body, remueve firmas
+
+Estructura datos en formato JSON
+
+Publica a Pub/Sub "ai-processing-queue"
+
+10:00:25 AM - AI Service (el cerebro) analiza
+
+Recibe mensaje de gmail-mcp
+
+Construye prompt para Gemini Pro:
+
+text
+Extract CRM data from this email:
+From: juan.perez@ministerio.gob.pe
+Subject: Consulta sobre plataforma CRM
+Body: [contenido]
+
+Return JSON with: contact_name, company, deal_value, 
+                   sentiment, next_action, urgency
+Gemini Pro responde en 3 segundos:
+
+json
+{
+  "contact_name": "Juan Pérez",
+  "contact_email": "juan.perez@ministerio.gob.pe",
+  "company": "Ministerio de Salud",
+  "title": null,
+  "deal_value": 120000,
+  "currency": "USD",
+  "users": 500,
+  "deal_stage": "lead",
+  "next_action": "Agendar llamada",
+  "sentiment": "positive",
+  "urgency": "medium"
+}
+10:00:28 AM - AI Service guarda datos
+
+A. Invoca bigquery-mcp:
+
+Busca si "juan.perez@ministerio.gob.pe" ya existe en tabla contacts
+
+No existe → crea nuevo contacto:
+
+text
+contact_id: hash(juan.perez@ministerio.gob.pe)
+name: Juan Pérez
+email: juan.perez@ministerio.gob.pe
+company: Ministerio de Salud
+created_at: NOW
+last_interaction_date: NOW
+sentiment: positive
+Crea nuevo deal vinculado al contacto:
+
+text
+deal_id: deal_ministerio_001
+contact_id: (vinculado a Juan)
+deal_name: "Ministerio de Salud - CRM Implementation"
+value: 120000
+stage: lead
+probability: 30%
+source: email
+created_at: NOW
+Registra interaction:
+
+text
+interaction_id: int_email_001
+contact_id: (Juan)
+deal_id: deal_ministerio_001
+timestamp: NOW
+type: email
+direction: inbound
+transcript: [body completo del email]
+summary: "Consulta inicial sobre CRM para 500 usuarios"
+sentiment: positive
+next_action: "Agendar llamada"
+Crea tarea automática:
+
+text
+task_id: task_001
+deal_id: deal_ministerio_001
+description: "Agendar llamada con Juan Pérez"
+assignee: diego@startup.com
+due_date: TOMORROW
+status: pending
+created_from: email
+B. Escribe en Firestore (real-time):
+
+javascript
+firestore
+  .collection('users/diego@startup.com/real_time_updates')
+  .add({
+    type: 'new_lead_created',
+    timestamp: NOW,
+    data: {
+      contact_name: 'Juan Pérez',
+      company: 'Ministerio de Salud',
+      deal_value: 120000,
+      sentiment: 'positive'
+    },
+    read: false
+  })
+10:00:30 AM - Frontend detecta cambio (tiempo real)
+
+Frontend tiene WebSocket abierto escuchando Firestore
+
+Firestore envía push notification instantáneamente
+
+Frontend detecta nuevo documento en real_time_updates
+
+Actualiza UI sin refresh:
+
+Dashboard: Active Deals incrementa de 7 → 8
+
+Dashboard: Total Pipeline suma $120k (de $595k → $715k)
+
+Dashboard: Aparece nueva línea en "Recent Interactions"
+
+Contacts: Aparece Juan Pérez en la lista con iniciales "JP"
+
+Deals: Aparece nuevo deal en columna "Lead"
+
+Tasks: Aparece nueva tarea "Agendar llamada con Juan"
+
+Interactions: Aparece registro del email
+
+Muestra notificación toast: "🔔 Nuevo lead: Juan Pérez - Ministerio de Salud ($120k)"
+
+Total: 30 segundos desde que llegó el email hasta que lo ves en el dashboard.​
+
+Escenario: Usas WhatsApp para pedir información
+11:00 AM - Envías mensaje por WhatsApp al bot del CRM
+
+text
+"Dame información del deal con TechCorp"
+11:00:02 AM - whatsapp-service recibe mensaje
+
+Twilio detecta mensaje entrante
+
+Envía webhook a whatsapp-service (Cloud Function)
+
+whatsapp-service extrae: tu número, contenido del mensaje
+
+11:00:04 AM - AI Service interpreta
+
+Detecta intent: QUERY_DEAL
+
+Extrae entity: company = "TechCorp"
+
+Busca en BigQuery vía bigquery-mcp:
+
+sql
+SELECT d.deal_name, d.value, d.stage, d.probability,
+       i.timestamp as last_interaction,
+       i.summary as last_interaction_summary
+FROM crm_data.deals d
+JOIN crm_data.contacts c ON d.contact_id = c.contact_id
+LEFT JOIN crm_data.interactions i ON d.deal_id = i.deal_id
+WHERE c.company LIKE '%TechCorp%'
+ORDER BY i.timestamp DESC
+LIMIT 1
+Encuentra deal de María González - TechCorp
+
+11:00:08 AM - AI Service genera respuesta
+
+Usa Gemini para formatear respuesta conversacional
+
+Responde vía whatsapp-service → Twilio → WhatsApp:
+
+text
+📊 Deal: TechCorp (María González)
+💰 Valor: $75,000
+📈 Stage: Demo
+📅 Última interacción: Hace 8 meses (email)
+😊 Sentiment: Positive
+📝 Resumen: "Discussed pricing and implementation timeline"
+⚡ Próxima acción: Follow up with María about contract terms
+
+¿Necesitas más detalles o quieres que haga algo?
+11:00:10 AM - Recibes respuesta en WhatsApp
+Total: 10 segundo
+
+11:00:30 AM - Respondes:
+
+text
+"Sí, envíale un email para agendar reunión"
+11:00:32 AM - AI Service ejecuta acción
+
+Detecta intent: SEND_EMAIL + SCHEDULE_MEETING
+
+Busca email de María: maria@techcorp.com
+
+Genera borrador con Gemini:
+
+text
+Asunto: Seguimiento - Demo TechCorp
+
+Hola María,
+
+Espero estés muy bien. Me gustaría dar seguimiento 
+a nuestra conversación sobre la implementación.
+
+¿Tienes disponibilidad esta semana para una llamada 
+rápida? Puedo ajustarme a tu agenda.
+
+Saludos,
+Diego
+Invoca gmail-mcp → envía email via Gmail API
+
+Registra en BigQuery (interaction tipo: outbound_email)
+
+Responde en WhatsApp:
+
+text
+✅ Email enviado a maría@techcorp.com
+📧 Asunto: Seguimiento - Demo TechCorp
+
+¿Quieres que revise tu calendario para sugerirle horarios?
+Todo esto sin abrir la app web.​
+
+🧠 SERVICIOS BACKEND QUE ALIMENTAN LA UI
+AI Service - El Cerebro Central
+Responsabilidades:
+
+Procesa TODO el contenido (emails, audios, videos, texto)
+
+Usa Gemini Pro de Vertex AI para entender lenguaje natural
+
+Extrae información estructurada de conversaciones no estructuradas
+
+Toma decisiones autónomas (crear contactos, deals, tareas)
+
+Invoca MCPs según necesidad
+
+Tecnologías:
+
+Vertex AI Gemini Pro API (procesamiento de lenguaje)
+
+Speech-to-Text API (transcripción de audios/videos)
+
+Model Context Protocol (para conectar con servicios externos)
+
+No se muestra en UI pero es el que hace toda la "magia".​
+
+MCPs - Los Conectores Especializados
+Son intermediarios que permiten al AI Service interactuar con servicios externos sin conocer detalles técnicos.
+
+gmail-mcp:
+
+Envía emails
+
+Busca emails
+
+Lee threads completos
+
+Crea borradores
+
+meet-mcp:
+
+Agenda reuniones en Google Calendar
+
+Crea Meet links
+
+Cancela/pospone meetings
+
+Consulta disponibilidad
+
+bigquery-mcp:
+
+Ejecuta queries SQL en BigQuery
+
+Inserta/actualiza registros
+
+Maneja transacciones de datos
+
+firestore-mcp:
+
+Lee/escribe en Firestore
+
+Maneja notificaciones en tiempo real
+
+Gestiona estados de sesión
+
+No aparecen en UI pero son invocados constantemente por el AI Service.​
+
+Processors - Los Vigilantes
+gmail-processor:
+
+Monitorea Gmail constantemente
+
+Detecta emails nuevos
+
+Extrae contenido completo
+
+Alimenta a AI Service
+
+meet-processor:
+
+Detecta grabaciones nuevas en Drive
+
+Descarga videos
+
+Prepara archivos para transcripción
+
+whatsapp-service:
+
+Escucha webhooks de Twilio
+
+Recibe mensajes y audios
+
+Descarga archivos multimedia
+
+Trabajan en background, el usuario nunca los ve.​
+
+ML-service - El Analista Avanzado (Futuro)
+Funciones planeadas:
+
+Clustering: Agrupa contactos en segmentos inteligentes (Whales, Hot Leads, At Risk, etc.)
+
+Scoring: Califica probabilidad de cierre de cada deal (0-100%)
+
+Churn prediction: Detecta clientes en riesgo de abandonar
+
+Recommendations: Sugiere próximas acciones óptimas
+
+Alimenta:
+
+Sección de "Recommendations" en Dashboard (aún no implementada en tu UI)
+
+Alertas proactivas
+
+Priorización automática de tareas
+
+Usa: Vertex AI custom models, AutoML.​
+
+Analytics-service - El Reportero
+Funciones:
+
+Calcula métricas agregadas (Win Rate, Average Deal Size, Pipeline Velocity)
+
+Detecta anomalías (pipeline bajó 20% esta semana)
+
+Genera gráficas (Pipeline Trend que ves en Dashboard)
+
+Crea reportes semanales automáticos
+
+Alimenta:
+
+Métricas del Dashboard
+
+Gráfica "Pipeline Trend"
+
+Alertas de "deals en riesgo"
+
+Ejecuta: Jobs periódicos (cada hora, diario, semanal).​
+
+Backend - El Orquestador
+Responsabilidades:
+
+Expone API REST que el frontend consume
+
+Recibe comandos del Command Center
+
+Coordina entre AI Service y MCPs
+
+Ejecuta sincronizaciones periódicas
+
+Maneja autenticación de usuarios
+
+Endpoints principales:
+
+POST /api/command - Procesa comandos en lenguaje natural
+
+POST /api/search - Búsquedas inteligentes
+
+GET /api/dashboard - Datos del dashboard
+
+POST /api/channels/gmail/connect - Conecta Gmail
+
+Y más...
+
+No se ve pero es el punto de entrada de toda la comunicación frontend ↔ servicios backend.​
+
+Frontend - La Cara Visible
+Tecnología: React + TypeScript + Tailwind CSS
+
+Responsabilidades:
+
+Renderiza todas las páginas que viste (Dashboard, Contacts, Deals, etc.)
+
+Hace peticiones HTTP al backend
+
+Escucha cambios en Firestore en tiempo real (WebSocket)
+
+Actualiza UI automáticamente sin refresh
+
+Captura comandos de voz en Command Center
+
+Es lo único que el usuario ve e interactúa directamente.​
+
+🎯 VENTAJA COMPETITIVA VS CRMs TRADICIONALES
+Aspecto	Salesforce/HubSpot	VoiceFlow CRM
+Input de datos	Manual typing	Automático desde comunicaciones
+Tiempo de actualización	5-10 min por lead	30 segundos (cero acción manual)
+Interfaz	Formularios complejos	Conversacional (lenguaje natural)
+Search	Filtros y dropdowns	"Muéstrame CTOs sin respuesta"
+Precio	$150/user/month	Target: $30/user/month
+Training requerido	Semanas	Minutos (solo hablar natural)
+Completeness de datos	35% (Dato industria)	94%+ (todo se captura automáticamente)
+Resultado: 80% menos tiempo en admin, 3x más datos completos, deals 50% más rápidos.

@@ -1,0 +1,21 @@
+{
+  "name": "meet-processor",
+  "version": "1.0.0",
+  "description": "Meet processor - Process meeting recordings and metadata",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "functions-framework --target=meetProcessor",
+    "deploy": "gcloud functions deploy meet-processor --gen2 --runtime nodejs20 --trigger-http --entry-point=meetProcessor --timeout=540s --memory=1GB"
+  },
+  "dependencies": {
+    "@google-cloud/functions-framework": "^3.3.0",
+    "@google-cloud/storage": "^7.7.0",
+    "googleapis": "^128.0.0",
+    "axios": "^1.6.2",
+    "dotenv": "^16.3.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

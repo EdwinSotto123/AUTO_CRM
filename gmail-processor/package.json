@@ -1,0 +1,20 @@
+{
+  "name": "gmail-processor",
+  "version": "1.0.0",
+  "description": "Gmail processor - Automatically process incoming emails",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "functions-framework --target=gmailProcessor",
+    "deploy": "gcloud functions deploy gmail-processor --gen2 --runtime nodejs20 --trigger-http --entry-point=gmailProcessor"
+  },
+  "dependencies": {
+    "@google-cloud/functions-framework": "^3.3.0",
+    "googleapis": "^128.0.0",
+    "axios": "^1.6.2",
+    "dotenv": "^16.3.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
